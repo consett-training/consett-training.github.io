@@ -24,7 +24,7 @@ function StatusBadge({ daysLeft, isExpired }) {
 
 export default function TrainingTypesView({ trainings, colleagues }) {
   const [selectedId, setSelectedId] = useState(null)
-  const [filter, setFilter] = useState('all') // 'all' | 'compliant' | 'expiring' | 'expired' | 'untrained'
+  const [filter, setFilter] = useState('all') // 'all' | 'compliant' | 'expiring' | 'expired'
 
   const selectedTraining = trainings.find(t => t.id === selectedId) ?? null
 
@@ -32,25 +32,27 @@ export default function TrainingTypesView({ trainings, colleagues }) {
     if (!selectedTraining) return []
     const today = new Date()
 
-    return colleagues.map(c => {
-      const record = (c.trainings ?? []).find(t => t.trainingId === selectedId)
-      if (!record) return { colleague: c, status: 'untrained', record: null, daysLeft: null, isExpired: false }
+    return colleagues
+      .filter(c => (c.trainings ?? []).some(t => t.trainingId === selectedId))
+      .map(c => {
+        const record = (c.trainings ?? []).find(t => t.trainingId === selectedId)
 
-      if (!record.expiryDate) return { colleague: c, status: 'compliant', record, daysLeft: null, isExpired: false }
+        if (!record.expiryDate) return { colleague: c, status: 'compliant', record, daysLeft: null, isExpired: false }
 
-      const daysLeft = Math.ceil((new Date(record.expiryDate) - today) / (1000 * 60 * 60 * 24))
-      const isExpired = daysLeft < 0
-      const status = isExpired ? 'expired' : daysLeft <= 30 ? 'expiring' : 'compliant'
+        const daysLeft = Math.ceil((new Date(record.expiryDate) - today) / (1000 * 60 * 60 * 24))
+        const isExpired = daysLeft < 0
+        const status = isExpired ? 'expired' : daysLeft <= 30 ? 'expiring' : 'compliant'
 
-      return { colleague: c, status, record, daysLeft: isExpired ? null : daysLeft, isExpired }
-    }).sort((a, b) => {
-      const order = { expired: 0, expiring: 1, untrained: 2, compliant: 3 }
-      return order[a.status] - order[b.status]
-    })
+        return { colleague: c, status, record, daysLeft: isExpired ? null : daysLeft, isExpired }
+      })
+      .sort((a, b) => {
+        const order = { expired: 0, expiring: 1, compliant: 2 }
+        return order[a.status] - order[b.status]
+      })
   }, [selectedId, selectedTraining, colleagues])
 
   const counts = useMemo(() => {
-    const c = { compliant: 0, expiring: 0, expired: 0, untrained: 0 }
+    const c = { compliant: 0, expiring: 0, expired: 0 }
     staffBreakdown.forEach(s => c[s.status]++)
     return c
   }, [staffBreakdown])
@@ -65,7 +67,6 @@ export default function TrainingTypesView({ trainings, colleagues }) {
     { id: 'compliant', label: 'Compliant', count: counts.compliant },
     { id: 'expiring', label: 'Expiring', count: counts.expiring },
     { id: 'expired', label: 'Expired', count: counts.expired },
-    { id: 'untrained', label: 'Untrained', count: counts.untrained },
   ]
 
   return (
@@ -134,7 +135,6 @@ export default function TrainingTypesView({ trainings, colleagues }) {
                   { label: 'Compliant', value: counts.compliant, colour: 'bg-green-100 text-green-700' },
                   { label: 'Expiring soon', value: counts.expiring, colour: 'bg-amber-100 text-amber-700' },
                   { label: 'Expired', value: counts.expired, colour: 'bg-red-100 text-red-700' },
-                  { label: 'Untrained', value: counts.untrained, colour: 'bg-gray-100 text-gray-600' },
                 ].map(s => (
                   <div key={s.label} className={`px-4 py-2 rounded-xl text-sm font-semibold ${s.colour}`}>
                     {s.value} {s.label}
@@ -171,21 +171,15 @@ export default function TrainingTypesView({ trainings, colleagues }) {
                   className={`p-4 rounded-2xl border flex items-center justify-between gap-4 ${
                     status === 'expired' ? 'bg-red-50/40 border-red-100' :
                     status === 'expiring' ? 'bg-amber-50/40 border-amber-100' :
-                    status === 'untrained' ? 'bg-gray-50 border-gray-100' :
                     'bg-white border-gray-100'
                   }`}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="font-semibold text-sm">{colleague.name}</div>
                     <div className="text-xs text-gray-400 mt-0.5">{colleague.department}</div>
-                    {record && (
-                      <div className="text-xs text-gray-500 mt-1">
-                        Completed: {formatDate(record.dateCompleted)}
-                      </div>
-                    )}
-                    {status === 'untrained' && (
-                      <div className="text-xs text-gray-400 mt-1 italic">No record found</div>
-                    )}
+                    <div className="text-xs text-gray-500 mt-1">
+                      Completed: {formatDate(record.dateCompleted)}
+                    </div>
                   </div>
                   <div className="text-right shrink-0 flex flex-col items-end gap-1.5">
                     <StatusBadge daysLeft={daysLeft} isExpired={isExpired} />
