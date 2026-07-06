@@ -1,5 +1,8 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Icons } from '../components/Icons'
+import { Button } from '../components/UI'
+import PrintableReport, { buildValidRows } from '../components/PrintableReport'
+import MergeReportModal from '../components/MergeReportModal'
 
 function formatDate(iso) {
   if (!iso) return '—'
@@ -25,8 +28,38 @@ function StatusBadge({ daysLeft, isExpired }) {
 export default function TrainingTypesView({ trainings, colleagues }) {
   const [selectedId, setSelectedId] = useState(null)
   const [filter, setFilter] = useState('all') // 'all' | 'compliant' | 'expiring' | 'expired'
+  const [mergeModalOpen, setMergeModalOpen] = useState(false)
+  const [printJob, setPrintJob] = useState(null) // { title, sections } | null
 
   const selectedTraining = trainings.find(t => t.id === selectedId) ?? null
+
+  useEffect(() => {
+    if (!printJob) return
+    const handleAfterPrint = () => setPrintJob(null)
+    window.addEventListener('afterprint', handleAfterPrint)
+    const timer = setTimeout(() => window.print(), 50)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('afterprint', handleAfterPrint)
+    }
+  }, [printJob])
+
+  const printSingle = () => {
+    if (!selectedTraining) return
+    setPrintJob({
+      title: selectedTraining.name,
+      sections: [{ training: selectedTraining, rows: buildValidRows(selectedTraining, colleagues) }],
+    })
+  }
+
+  const generateMergedReport = (chosenTrainings) => {
+    setMergeModalOpen(false)
+    if (chosenTrainings.length === 0) return
+    setPrintJob({
+      title: 'Combined Training Report',
+      sections: chosenTrainings.map(t => ({ training: t, rows: buildValidRows(t, colleagues) })),
+    })
+  }
 
   const staffBreakdown = useMemo(() => {
     if (!selectedTraining) return []
@@ -73,7 +106,16 @@ export default function TrainingTypesView({ trainings, colleagues }) {
     <div className="h-full flex flex-col md:flex-row gap-6 animate-fadeIn">
       {/* Left: training type list */}
       <div className="w-full md:w-72 bg-white border border-gray-100 rounded-[2rem] p-5 shadow-sm flex flex-col shrink-0">
-        <h2 className="text-xl font-bold mb-4 px-1">Training Types</h2>
+        <div className="flex items-center justify-between px-1 mb-4">
+          <h2 className="text-xl font-bold">Training Types</h2>
+          <button
+            onClick={() => setMergeModalOpen(true)}
+            title="Merge multiple training types into one A4 report"
+            className="p-2 rounded-xl text-gray-400 hover:text-black hover:bg-gray-100 transition-colors"
+          >
+            <Icons.Layers />
+          </button>
+        </div>
         <div className="flex-1 overflow-y-auto space-y-2 pr-1">
           {trainings.length === 0 && (
             <p className="text-xs text-gray-400 italic px-2 mt-2">No training types configured.</p>
@@ -127,6 +169,9 @@ export default function TrainingTypesView({ trainings, colleagues }) {
                   </span>
                   <h2 className="text-3xl font-bold">{selectedTraining.name}</h2>
                 </div>
+                <Button variant="secondary" onClick={printSingle}>
+                  <Icons.Printer /> Print Report
+                </Button>
               </div>
 
               {/* Stat pills */}
@@ -195,6 +240,16 @@ export default function TrainingTypesView({ trainings, colleagues }) {
           </div>
         )}
       </div>
+
+      {mergeModalOpen && (
+        <MergeReportModal
+          trainings={trainings}
+          onClose={() => setMergeModalOpen(false)}
+          onGenerate={generateMergedReport}
+        />
+      )}
+
+      {printJob && <PrintableReport title={printJob.title} sections={printJob.sections} />}
     </div>
   )
 }
